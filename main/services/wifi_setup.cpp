@@ -145,6 +145,7 @@ bool connectSavedNetwork()
             return true;
         }
     }
+    radioStop();
     return false;
 }
 
