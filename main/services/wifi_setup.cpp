@@ -1,0 +1,373 @@
+#include "services/wifi_setup.h"
+
+#include <esp_event.h>
+#include <esp_log.h>
+#include <esp_netif.h>
+#include <esp_system.h>
+#include <esp_wifi.h>
+#include <mdns.h>
+
+#include <atomic>
+#include <cstring>
+
+#include "config.h"
+#include "platform.h"
+#include "services/boot_button.h"
+#include "services/dns_server.h"
+#include "services/radar_location.h"
+#include "services/settings_store.h"
+#include "services/web_portal.h"
+#include "ui/radar_range.h"
+#include "ui/status_screens.h"
+
+namespace
+{
+
+constexpr char kTag[] = "wifi";
+/** Separate from planeradar prefs (rangeInit). */
+constexpr char kWifiPrefsNamespace[] = "wifi";
+constexpr char kPrefsForcePortalKey[] = "portal";
+/** 8.5 dBm (unit: 0.25 dBm). C3 Super Mini boards connect poorly at full power.
+ */
+constexpr int8_t kTxPowerQuarterDbm = 34;
+
+std::atomic<bool> s_has_ip{false};
+std::atomic<bool> s_auto_reconnect{false};
+esp_netif_t* s_sta_netif = nullptr;
+
+void onEvent(void*, esp_event_base_t base, int32_t id, void* data)
+{
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED)
+    {
+        s_has_ip = false;
+        if (s_auto_reconnect)
+        {
+            esp_wifi_connect();
+        }
+    }
+    else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP)
+    {
+        s_has_ip = true;
+        const auto* event = static_cast<ip_event_got_ip_t*>(data);
+        ESP_LOGI(kTag,
+                 "IP " IPSTR " - http://%s.local",
+                 IP2STR(&event->ip_info.ip),
+                 config::kPortalHostname);
+    }
+    else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP)
+    {
+        s_has_ip = false;
+    }
+}
+
+void radioStart(wifi_mode_t mode)
+{
+    ESP_ERROR_CHECK(esp_wifi_set_mode(mode));
+    ESP_ERROR_CHECK(esp_wifi_start());
+    esp_wifi_set_max_tx_power(kTxPowerQuarterDbm);
+    esp_wifi_set_ps(WIFI_PS_NONE);
+}
+
+void radioStop()
+{
+    s_auto_reconnect = false;
+    esp_wifi_disconnect();
+    esp_wifi_stop();
+    s_has_ip = false;
+}
+
+/** Credentials stored by ESP-IDF in its own NVS area. */
+wifi_config_t storedConfig()
+{
+    wifi_config_t conf = {};
+    esp_wifi_get_config(WIFI_IF_STA, &conf);
+    return conf;
+}
+
+bool waitForLinkWithUi(unsigned long attempt_ms)
+{
+    const unsigned long start = millis();
+    while (millis() - start < attempt_ms)
+    {
+        if (s_has_ip)
+        {
+            return true;
+        }
+        bootButtonPollLongPress();
+        statusScreenConnectingTick();
+        delayMs(config::kWifiConnectingFrameMs);
+    }
+    return s_has_ip;
+}
+
+bool connectSavedNetwork()
+{
+    if (s_has_ip)
+    {
+        return true;
+    }
+    const wifi_config_t conf = storedConfig();
+    if (conf.sta.ssid[0] == '\0')
+    {
+        return false;
+    }
+    // A 32-byte SSID has no terminating zero.
+    char ssid[sizeof(conf.sta.ssid) + 1] = {};
+    memcpy(ssid, conf.sta.ssid, sizeof(conf.sta.ssid));
+    statusScreenConnectingBegin(ssid);
+
+    for (uint8_t attempt = 1; attempt <= config::kWifiConnectAttempts;
+         ++attempt)
+    {
+        if (attempt > 1)
+        {
+            ESP_LOGI(kTag,
+                     "connect retry %u/%u",
+                     attempt,
+                     config::kWifiConnectAttempts);
+        }
+        radioStop();
+        delayMs(400);
+        radioStart(WIFI_MODE_STA);
+        s_auto_reconnect = true;
+        esp_wifi_connect();
+        if (waitForLinkWithUi(config::kWifiConnectAttemptMs))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Saves the location and display options. */
+void applyDisplaySettings(const services::portal::Form& form)
+{
+    if (!services::location::saveFromStrings(form.lat, form.lon))
+    {
+        ESP_LOGW(kTag, "Invalid lat/lon in portal - keeping previous location");
+    }
+    ui::radar::saveMilesFromPortal(form.miles ? "T" : "");
+    ui::radar::saveRunwaysFromPortal(form.runways ? "T" : "");
+}
+
+/** true if the form asks for a different network or password. */
+bool wantsNewCredentials(const services::portal::Form& form)
+{
+    if (form.ssid[0] == '\0')
+    {
+        return false;
+    }
+    const wifi_config_t conf = storedConfig();
+    const bool same_ssid = strncmp(form.ssid,
+                                   reinterpret_cast<const char*>(conf.sta.ssid),
+                                   sizeof(conf.sta.ssid)) == 0;
+    return !same_ssid || form.pass[0] != '\0';
+}
+
+bool storeCredentials(const services::portal::Form& form)
+{
+    wifi_config_t conf = {};
+    memcpy(conf.sta.ssid, form.ssid, strnlen(form.ssid, sizeof(conf.sta.ssid)));
+    memcpy(conf.sta.password,
+           form.pass,
+           strnlen(form.pass, sizeof(conf.sta.password)));
+    conf.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    conf.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    conf.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    const esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &conf);
+    if (err != ESP_OK)
+    {
+        ESP_LOGW(kTag, "set_config: %s", esp_err_to_name(err));
+    }
+    return err == ESP_OK;
+}
+
+/** Blocking captive portal: returns once connected to the chosen network. */
+bool runConfigPortal()
+{
+    radioStop();
+    statusScreenPortal();
+
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
+    wifi_config_t ap = {};
+    strlcpy(reinterpret_cast<char*>(ap.ap.ssid),
+            config::kPortalApName,
+            sizeof(ap.ap.ssid));
+    ap.ap.ssid_len = strlen(config::kPortalApName);
+    ap.ap.channel = 1;
+    ap.ap.max_connection = 4;
+    ap.ap.authmode = WIFI_AUTH_OPEN;
+    ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &ap));
+    radioStart(WIFI_MODE_APSTA);
+
+    services::portal::setCaptive(true);
+    services::dns::start();
+    ESP_LOGI(kTag,
+             "Setup portal: http://%s.local or http://%s",
+             config::kPortalHostname,
+             config::kPortalIp);
+
+    const unsigned long started = millis();
+    bool connected = false;
+    while (!connected)
+    {
+        bootButtonPollLongPress();
+        if (config::kWifiPortalTimeoutSec > 0 &&
+            millis() - started >= config::kWifiPortalTimeoutSec * 1000UL)
+        {
+            break;
+        }
+        services::portal::Form form;
+        if (!services::portal::takeForm(&form))
+        {
+            delayMs(10);
+            continue;
+        }
+        applyDisplaySettings(form);
+        // In the portal, the already-saved network is retried too.
+        if (form.ssid[0] == '\0' ||
+            (wantsNewCredentials(form) && !storeCredentials(form)))
+        {
+            continue;
+        }
+        delayMs(500);  // let the browser receive the reply
+        statusScreenConnectingBegin(form.ssid);
+        esp_wifi_scan_stop();
+        esp_wifi_connect();
+        connected = waitForLinkWithUi(config::kWifiConnectAttemptMs);
+        if (!connected)
+        {
+            esp_wifi_disconnect();
+            statusScreenPortal();
+        }
+    }
+
+    services::dns::stop();
+    services::portal::setCaptive(false);
+    if (connected)
+    {
+        esp_wifi_set_mode(WIFI_MODE_STA);  // turn the access point off
+    }
+    else
+    {
+        radioStop();
+    }
+    return connected;
+}
+
+}  // namespace
+
+bool wifiIsConnected() { return s_has_ip; }
+
+void wifiInit()
+{
+    ESP_ERROR_CHECK(esp_netif_init());
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    s_sta_netif = esp_netif_create_default_wifi_sta();
+    esp_netif_create_default_wifi_ap();  // default IP: 192.168.4.1
+    ESP_ERROR_CHECK(
+        esp_netif_set_hostname(s_sta_netif, config::kPortalHostname));
+
+    const wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&init));
+    ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT,
+                                               ESP_EVENT_ANY_ID,
+                                               onEvent,
+                                               nullptr));
+    ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT,
+                                               ESP_EVENT_ANY_ID,
+                                               onEvent,
+                                               nullptr));
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+
+    if (mdns_init() == ESP_OK)
+    {
+        mdns_hostname_set(config::kPortalHostname);
+        mdns_service_add(nullptr, "_http", "_tcp", 80, nullptr, 0);
+    }
+    else
+    {
+        ESP_LOGW(kTag, "mDNS unavailable");
+    }
+}
+
+bool wifiShowsSetupScreenOnBoot()
+{
+    const services::Settings prefs(kWifiPrefsNamespace, true);
+    return prefs.getBool(kPrefsForcePortalKey, false);
+}
+
+void wifiResetCredentialsAndReboot()
+{
+    {
+        services::Settings prefs(kWifiPrefsNamespace, false);
+        prefs.putBool(kPrefsForcePortalKey, true);
+    }
+    radioStop();
+    esp_wifi_restore();  // erases the credentials
+    services::location::clear();
+    ui::radar::unitsReset();
+    ESP_LOGI(kTag, "WiFi credentials, location, and units cleared");
+    statusScreenWifiReset();
+    delayMs(800);
+    esp_restart();
+}
+
+bool wifiReconnect()
+{
+    ESP_LOGI(kTag, "reconnecting...");
+    return connectSavedNetwork();
+}
+
+void wifiLoop()
+{
+    services::portal::Form form;
+    if (!services::portal::takeForm(&form))
+    {
+        return;
+    }
+    applyDisplaySettings(form);
+    if (!wantsNewCredentials(form))
+    {
+        return;
+    }
+    delayMs(500);  // let the browser receive the reply
+    const wifi_config_t previous = storedConfig();
+    radioStop();
+    if (storeCredentials(form) && connectSavedNetwork())
+    {
+        return;
+    }
+    // New network unreachable: fall back to the one that worked.
+    ESP_LOGW(kTag, "new network failed - restoring previous one");
+    radioStop();
+    wifi_config_t restore = previous;
+    esp_wifi_set_config(WIFI_IF_STA, &restore);
+    connectSavedNetwork();
+}
+
+bool wifiSetupConnect()
+{
+    services::portal::start();
+
+    bool force_portal = false;
+    {
+        services::Settings prefs(kWifiPrefsNamespace, false);
+        force_portal = prefs.getBool(kPrefsForcePortalKey, false);
+        prefs.remove(kPrefsForcePortalKey);
+    }
+
+    if (!force_portal && connectSavedNetwork())
+    {
+        return true;
+    }
+    ESP_LOGI(kTag, "opening setup portal");
+    if (runConfigPortal())
+    {
+        s_auto_reconnect = true;
+        return true;
+    }
+    ESP_LOGW(kTag, "connection failed");
+    statusScreenConnectFailed();
+    return false;
+}

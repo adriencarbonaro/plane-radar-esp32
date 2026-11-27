@@ -1,0 +1,38 @@
+dependencies:
+  LovyanGFX:
+    component_hash: e3c748e396690373c8b24ab88149fce6d0728f51beb7b94bc7de52aa6900458f
+    dependencies: []
+    source:
+      git: https://github.com/lovyan03/LovyanGFX.git
+      path: .
+      type: git
+    version: fb494c62e63fdb081c6bdca2761bc552c81bb585
+  bblanchon/arduinojson:
+    component_hash: 5e6aff2bc5bc988b36c8e90c01e637495ee895ad3af93911860c21ec6da79b6a
+    dependencies: []
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 7.4.3
+  espressif/mdns:
+    component_hash: 2fa43caa78cc170842255bc7bf71f306bc815cae12e9496bfb12372423019ac7
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=5.0'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    version: 1.15.1
+  idf:
+    source:
+      type: idf
+    version: 6.0.2
+direct_dependencies:
+- LovyanGFX
+- bblanchon/arduinojson
+- espressif/mdns
+- idf
+manifest_hash: aa516ff0716150bc28b47e5835c2a6357ee09553a0175f3acddfa9862f2497a0
+target: esp32c3
+version: 3.0.0
