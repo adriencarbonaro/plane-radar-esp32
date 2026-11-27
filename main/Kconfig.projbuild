@@ -1,0 +1,17 @@
+menu "Plane Radar"
+
+config PLANE_RADAR_DEBUG
+    bool "Debug logs (memory usage)"
+    default n
+    help
+        Logs free heap, the largest free block and task stack margins
+        every PLANE_RADAR_DEBUG_INTERVAL_S seconds.
+
+config PLANE_RADAR_DEBUG_INTERVAL_S
+    int "Debug log interval (seconds)"
+    depends on PLANE_RADAR_DEBUG
+    default 30
+    range 1 3600
+
+endmenu
+

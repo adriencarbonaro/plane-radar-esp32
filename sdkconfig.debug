@@ -1,0 +1,2 @@
+# Debug build: layered on top of sdkconfig.defaults (see README)
+CONFIG_PLANE_RADAR_DEBUG=y

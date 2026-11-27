@@ -40,11 +40,24 @@ Hardware: ESP32-C3 Super Mini + 1.28" round GC9A01 display (240×240, SPI).
 
 Build-tested with ESP-IDF 5.5.5. Git is required (LovyanGFX is fetched from GitHub).
 
-    idf.py build
-    idf.py -p PORT flash monitor
+    make build              # release firmware in build/release
+    make flash-monitor      # build, flash, open the logs
+    make menuconfig         # release settings
 
-The esp32c3 target is set in `sdkconfig.defaults`. After editing that file, delete
-`sdkconfig` before rebuilding.
+Override the port with `make flash PORT=/dev/ttyUSB1`.
+
+Each variant keeps its own `sdkconfig` in its build folder, generated from
+`sdkconfig.defaults`. After editing `sdkconfig.defaults`, run `make clean`.
+
+## Debug build
+
+Adds a memory report to the logs every 30 s (free heap, lowest free heap, largest
+free block, and the remaining stack of the main and ADS-B tasks):
+
+    make flash-monitor-debug   # debug firmware in build/debug
+
+`sdkconfig.debug` turns on `CONFIG_PLANE_RADAR_DEBUG` on top of the defaults. The
+release build leaves this code out entirely.
 
 ## First boot
 

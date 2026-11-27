@@ -6,6 +6,11 @@
 #include <esp_log.h>
 #include <nvs_flash.h>
 
+#if CONFIG_PLANE_RADAR_DEBUG
+#include <esp_heap_caps.h>
+#include <esp_system.h>
+#endif
+
 #include "config.h"
 #include "hardware/display.h"
 #include "platform.h"
@@ -28,6 +33,34 @@ bool g_radar_visible = false;
 unsigned long g_wifi_down_since = 0;
 unsigned long g_last_reconnect_ms = 0;
 unsigned long g_last_redraw_ms = 0;
+TaskHandle_t g_adsb_task = nullptr;
+
+#if CONFIG_PLANE_RADAR_DEBUG
+/** Memory report: free heap now / lowest ever / largest block (TLS needs a big
+ *  contiguous one), and the smallest remaining stack of each task. */
+void logDebugStats()
+{
+    static unsigned long last_ms = 0;
+    if (last_ms != 0 &&
+        millis() - last_ms < CONFIG_PLANE_RADAR_DEBUG_INTERVAL_S * 1000UL)
+    {
+        return;
+    }
+    last_ms = millis();
+    ESP_LOGI(
+        "debug",
+        "heap free %u, min %u, largest block %u | stack left: main %u, "
+        "adsb %u",
+        static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_8BIT)),
+        static_cast<unsigned>(esp_get_minimum_free_heap_size()),
+        static_cast<unsigned>(
+            heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)),
+        static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)),
+        g_adsb_task != nullptr
+            ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(g_adsb_task))
+            : 0U);
+}
+#endif
 
 void drawCurrentView()
 {
@@ -139,6 +172,9 @@ void initNvs()
 
 void step()
 {
+#if CONFIG_PLANE_RADAR_DEBUG
+    logDebugStats();
+#endif
     handleBootButton();
     wifiLoop();
 
@@ -213,7 +249,7 @@ extern "C" void app_main()
         showRadarIfConnected();
     }
 
-    if (xTaskCreate(adsbFetchTask, "adsb", 12288, nullptr, 1, nullptr) !=
+    if (xTaskCreate(adsbFetchTask, "adsb", 12288, nullptr, 1, &g_adsb_task) !=
         pdPASS)
     {
         ESP_LOGE(kTag, "adsb task creation failed");
