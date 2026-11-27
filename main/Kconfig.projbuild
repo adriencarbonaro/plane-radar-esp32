@@ -13,5 +13,26 @@ config PLANE_RADAR_DEBUG_INTERVAL_S
     default 30
     range 1 3600
 
+config PLANE_RADAR_WIFI_SSID
+    string "Wi-Fi network (SSID)"
+    default ""
+    help
+        Network to join when none is saved yet (first boot, or after the 3 s
+        reset). Leave empty to enter it on the setup page instead.
+
+config PLANE_RADAR_WIFI_PASSWORD
+    string "Wi-Fi password"
+    default ""
+    help
+        Stored in plain text in sdkconfig and in the firmware.
+
+config PLANE_RADAR_SETUP_AP
+    bool "Setup access point when Wi-Fi fails"
+    default y
+    help
+        Opens the PlaneRadar-Setup access point when no network is saved or the
+        connection fails. When disabled, the device keeps retrying the saved
+        network; settings are only reachable on the local network.
+
 endmenu
 

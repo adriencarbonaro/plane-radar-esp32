@@ -31,6 +31,12 @@ constexpr char kPrefsForcePortalKey[] = "portal";
  */
 constexpr int8_t kTxPowerQuarterDbm = 34;
 
+#if CONFIG_PLANE_RADAR_SETUP_AP
+constexpr bool kSetupAp = true;
+#else
+constexpr bool kSetupAp = false;
+#endif
+
 std::atomic<bool> s_has_ip{false};
 std::atomic<bool> s_auto_reconnect{false};
 esp_netif_t* s_sta_netif = nullptr;
@@ -39,6 +45,9 @@ void onEvent(void*, esp_event_base_t base, int32_t id, void* data)
 {
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED)
     {
+        const auto* event = static_cast<wifi_event_sta_disconnected_t*>(data);
+        ESP_LOGW(kTag, "disconnected, reason %u, rssi %d",
+                 static_cast<unsigned>(event->reason), event->rssi);
         s_has_ip = false;
         if (s_auto_reconnect)
         {
@@ -182,6 +191,19 @@ bool storeCredentials(const services::portal::Form& form)
     return err == ESP_OK;
 }
 
+/** Build-time credentials (menuconfig), used only when none are saved. */
+void applyBuildTimeCredentials() {
+  if (CONFIG_PLANE_RADAR_WIFI_SSID[0] == '\0' || storedConfig().sta.ssid[0] != '\0') {
+    return;
+  }
+  services::portal::Form form = {};
+  strlcpy(form.ssid, CONFIG_PLANE_RADAR_WIFI_SSID, sizeof(form.ssid));
+  strlcpy(form.pass, CONFIG_PLANE_RADAR_WIFI_PASSWORD, sizeof(form.pass));
+  if (storeCredentials(form)) {
+    ESP_LOGI(kTag, "using build-time network %s", form.ssid);
+  }
+}
+
 /** Blocking captive portal: returns once connected to the chosen network. */
 bool runConfigPortal()
 {
@@ -294,7 +316,7 @@ void wifiInit()
 bool wifiShowsSetupScreenOnBoot()
 {
     const services::Settings prefs(kWifiPrefsNamespace, true);
-    return prefs.getBool(kPrefsForcePortalKey, false);
+    return kSetupAp && prefs.getBool(kPrefsForcePortalKey, false);
 }
 
 void wifiResetCredentialsAndReboot()
@@ -357,9 +379,16 @@ bool wifiSetupConnect()
         prefs.remove(kPrefsForcePortalKey);
     }
 
-    if (!force_portal && connectSavedNetwork())
+    applyBuildTimeCredentials();
+    if ((!force_portal || !kSetupAp) && connectSavedNetwork())
     {
         return true;
+    }
+    if (!kSetupAp) {
+        // No access point: the main loop keeps retrying the saved network.
+        ESP_LOGW(kTag, "connection failed - will retry");
+        statusScreenConnectFailed();
+        return false;
     }
     ESP_LOGI(kTag, "opening setup portal");
     if (runConfigPortal())
