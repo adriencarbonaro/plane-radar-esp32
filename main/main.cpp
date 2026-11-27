@@ -24,6 +24,8 @@
 #include "ui/radar_range.h"
 #include "ui/status_screens.h"
 
+#include "version.h"
+
 namespace
 {
 
@@ -229,7 +231,7 @@ void step()
 
 extern "C" void app_main()
 {
-    ESP_LOGI(kTag, "Plane Radar");
+    ESP_LOGI(kTag, "Plane Radar %s", DESCRIBE);
 
     initNvs();
     wifiInit();
