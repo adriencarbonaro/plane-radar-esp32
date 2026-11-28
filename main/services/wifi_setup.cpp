@@ -46,8 +46,10 @@ void onEvent(void*, esp_event_base_t base, int32_t id, void* data)
     if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED)
     {
         const auto* event = static_cast<wifi_event_sta_disconnected_t*>(data);
-        ESP_LOGW(kTag, "disconnected, reason %u, rssi %d",
-                 static_cast<unsigned>(event->reason), event->rssi);
+        ESP_LOGW(kTag,
+                 "disconnected, reason %u, rssi %d",
+                 static_cast<unsigned>(event->reason),
+                 event->rssi);
         s_has_ip = false;
         if (s_auto_reconnect)
         {
@@ -194,16 +196,20 @@ bool storeCredentials(const services::portal::Form& form)
 }
 
 /** Build-time credentials (menuconfig), used only when none are saved. */
-void applyBuildTimeCredentials() {
-  if (CONFIG_PLANE_RADAR_WIFI_SSID[0] == '\0' || storedConfig().sta.ssid[0] != '\0') {
-    return;
-  }
-  services::portal::Form form = {};
-  strlcpy(form.ssid, CONFIG_PLANE_RADAR_WIFI_SSID, sizeof(form.ssid));
-  strlcpy(form.pass, CONFIG_PLANE_RADAR_WIFI_PASSWORD, sizeof(form.pass));
-  if (storeCredentials(form)) {
-    ESP_LOGI(kTag, "using build-time network %s", form.ssid);
-  }
+void applyBuildTimeCredentials()
+{
+    if (CONFIG_PLANE_RADAR_WIFI_SSID[0] == '\0' ||
+        storedConfig().sta.ssid[0] != '\0')
+    {
+        return;
+    }
+    services::portal::Form form = {};
+    strlcpy(form.ssid, CONFIG_PLANE_RADAR_WIFI_SSID, sizeof(form.ssid));
+    strlcpy(form.pass, CONFIG_PLANE_RADAR_WIFI_PASSWORD, sizeof(form.pass));
+    if (storeCredentials(form))
+    {
+        ESP_LOGI(kTag, "using build-time network %s", form.ssid);
+    }
 }
 
 /** Blocking captive portal: returns once connected to the chosen network. */
@@ -387,7 +393,8 @@ bool wifiSetupConnect()
     {
         return true;
     }
-    if (!kSetupAp) {
+    if (!kSetupAp)
+    {
         // No access point: the main loop keeps retrying the saved network.
         ESP_LOGW(kTag, "connection failed - will retry");
         statusScreenConnectFailed();
