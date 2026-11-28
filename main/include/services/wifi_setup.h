@@ -12,5 +12,8 @@ void wifiResetCredentialsAndReboot();
 bool wifiSetupConnect();
 /** Reconnect using saved creds; never opens the captive portal. */
 bool wifiReconnect();
-/** Applies settings received from the LAN portal; call every loop iteration. */
-void wifiLoop();
+/**
+ * Applies settings received from the LAN portal; call every loop iteration.
+ * Returns true when display settings changed (the screen needs a redraw).
+ */
+bool wifiLoop();

@@ -33,7 +33,7 @@ constexpr char kHead[] =
     "<title>Plane Radar</title><style>"
     "body{font-family:sans-serif;max-width:26em;margin:auto;padding:1em}"
     "label{display:block;margin-top:1em}"
-    "input:not([type=checkbox]),button{width:100%;box-sizing:border-box;"
+    "input:not([type=checkbox]),select,button{width:100%;box-sizing:border-box;"
     "padding:.6em;font-size:1em}button{margin-top:1.5em}"
     "</style></head><body><h1>Plane Radar</h1>";
 
@@ -131,6 +131,25 @@ esp_err_t handleRoot(httpd_req_t* req)
              "value=\"%.6f\"></label>",
              services::location::lon());
     send(req, buf);
+    send(req,
+         "<label>Radar range (distance of the outer labelled ring)"
+         "<select name=\"range\">");
+    for (size_t i = 0; i < ui::radar::kRangePresetCount; ++i)
+    {
+        char label[12];
+        ui::radar::formatRing3Label(label,
+                                    sizeof(label),
+                                    ui::radar::kRangePresets[i].ring3_km,
+                                    ui::radar::useMiles());
+        snprintf(buf,
+                 sizeof(buf),
+                 "<option value=\"%u\"%s>%s</option>",
+                 static_cast<unsigned>(i),
+                 i == ui::radar::rangeIndex() ? " selected" : "",
+                 label);
+        send(req, buf);
+    }
+    send(req, "</select></label>");
     snprintf(buf,
              sizeof(buf),
              "<label><input type=\"checkbox\" name=\"miles\" value=\"T\"%s> "
@@ -232,7 +251,8 @@ esp_err_t handleSave(httpd_req_t* req)
         !formField(body, "lat", form.lat, sizeof(form.lat)) ||
         !formField(body, "lon", form.lon, sizeof(form.lon)) ||
         !formField(body, "miles", miles, sizeof(miles)) ||
-        !formField(body, "runways", runways, sizeof(runways)))
+        !formField(body, "runways", runways, sizeof(runways)) ||
+        !formField(body, "range", form.range, sizeof(form.range)))
     {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid form");
     }

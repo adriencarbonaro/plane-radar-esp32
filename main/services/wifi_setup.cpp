@@ -158,6 +158,7 @@ void applyDisplaySettings(const services::portal::Form& form)
     }
     ui::radar::saveMilesFromPortal(form.miles ? "T" : "");
     ui::radar::saveRunwaysFromPortal(form.runways ? "T" : "");
+    ui::radar::saveRangeFromPortal(form.range);
 }
 
 /** true if the form asks for a different network or password. */
@@ -342,24 +343,24 @@ bool wifiReconnect()
     return connectSavedNetwork();
 }
 
-void wifiLoop()
+bool wifiLoop()
 {
     services::portal::Form form;
     if (!services::portal::takeForm(&form))
     {
-        return;
+        return false;
     }
     applyDisplaySettings(form);
     if (!wantsNewCredentials(form))
     {
-        return;
+        return true;
     }
     delayMs(500);  // let the browser receive the reply
     const wifi_config_t previous = storedConfig();
     radioStop();
     if (storeCredentials(form) && connectSavedNetwork())
     {
-        return;
+        return true;
     }
     // New network unreachable: fall back to the one that worked.
     ESP_LOGW(kTag, "new network failed - restoring previous one");
@@ -367,6 +368,7 @@ void wifiLoop()
     wifi_config_t restore = previous;
     esp_wifi_set_config(WIFI_IF_STA, &restore);
     connectSavedNetwork();
+    return true;
 }
 
 bool wifiSetupConnect()

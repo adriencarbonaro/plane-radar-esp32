@@ -178,7 +178,10 @@ void step()
     logDebugStats();
 #endif
     handleBootButton();
-    wifiLoop();
+    if (wifiLoop() && g_radar_visible && wifiIsConnected())
+    {
+        drawCurrentView();  // range, units or runways changed from the web page
+    }
 
     if (!wifiIsConnected())
     {

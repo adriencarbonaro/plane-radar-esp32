@@ -19,7 +19,7 @@ constexpr char kPrefsNamespace[] = "planeradar";
 constexpr char kPrefsRangeKey[] = "rangeIdx";
 constexpr char kPrefsMilesKey[] = "useMiles";
 constexpr char kPrefsRunwaysKey[] = "showRwys";
-constexpr uint8_t kDefaultRangeIndex = 1;  // 10 km ring
+constexpr uint8_t kDefaultRangeIndex = 3;  // 10 km ring
 constexpr float kKmPerMile = 1.609344f;
 
 uint8_t s_range_index = kDefaultRangeIndex;
@@ -107,6 +107,25 @@ void saveRunwaysFromPortal(const char* checkbox_value)
     s_show_runways = portalCheckboxChecked(checkbox_value);
     saveShowRunways();
     ESP_LOGI("range", "Runway overlay: %s", s_show_runways ? "on" : "off");
+}
+
+void saveRangeFromPortal(const char* select_value)
+{
+    if (select_value == nullptr || select_value[0] < '0' ||
+        select_value[0] > '9' || select_value[1] != '\0' ||
+        static_cast<size_t>(select_value[0] - '0') >= kRangePresetCount)
+    {
+        ESP_LOGW("range", "Invalid range in portal - keeping current range");
+        return;
+    }
+    s_range_index = static_cast<uint8_t>(select_value[0] - '0');
+    saveRangeIndex();
+    char label[12];
+    formatCurrentRing3Label(label, sizeof(label));
+    ESP_LOGI("range",
+             "Range: %s (outer ~%.0f km)",
+             label,
+             static_cast<double>(rangeCurrent().outer_km));
 }
 
 void formatRing3Label(char* buf, size_t len, float ring3_km, bool use_miles)

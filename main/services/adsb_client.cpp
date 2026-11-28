@@ -299,6 +299,43 @@ size_t snapshotAircraft(Aircraft* out,
     return count;
 }
 
+#if CONFIG_PLANE_RADAR_DEBUG
+/** One line per aircraft: callsign, type, altitude, speed, track, distance. */
+void logAircraft(const Aircraft* planes,
+                 size_t n,
+                 double center_lat,
+                 double center_lon)
+{
+    static const char* const kDirs[] =
+        {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+    const float cos_lat = cosf(static_cast<float>(center_lat) * M_PI / 180.0f);
+    for (size_t i = 0; i < n; ++i)
+    {
+        const Aircraft& a = planes[i];
+        const float dx_km =
+            (a.lon - static_cast<float>(center_lon)) * 111.32f * cos_lat;
+        const float dy_km = (a.lat - static_cast<float>(center_lat)) * 110.57f;
+        float bearing = atan2f(dx_km, dy_km) * 180.0f / M_PI;
+        if (bearing < 0.0f)
+        {
+            bearing += 360.0f;
+        }
+        ESP_LOGI(kTag,
+                 "  %-8s %-4s %-10s %4.0f km/h  trk %3.0f  %5.1f km %-2s  "
+                 "(%.4f, %.4f)",
+                 a.callsign[0] != '\0' ? a.callsign : "?",
+                 a.type[0] != '\0' ? a.type : "?",
+                 a.alt[0] != '\0' ? a.alt : "?",
+                 static_cast<double>(a.gs_knots * 1.852f),
+                 static_cast<double>(a.track_deg),
+                 static_cast<double>(sqrtf(dx_km * dx_km + dy_km * dy_km)),
+                 kDirs[static_cast<int>((bearing + 22.5f) / 45.0f) % 8],
+                 static_cast<double>(a.lat),
+                 static_cast<double>(a.lon));
+    }
+}
+#endif
+
 bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km)
 {
     const float dist_nm = kmToNauticalMiles(fetch_radius_km);

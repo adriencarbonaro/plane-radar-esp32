@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cstdint>
+
 namespace services::portal
 {
 
@@ -12,6 +14,7 @@ struct Form
     char lon[24];
     bool miles;
     bool runways;
+    char range[4];
 };
 
 /** Starts the HTTP server (idempotent). The same server runs on the AP and the
