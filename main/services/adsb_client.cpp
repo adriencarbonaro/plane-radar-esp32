@@ -463,6 +463,9 @@ bool fetchUpdate(double center_lat, double center_lon, float fetch_radius_km)
 
     publish(parsed, n);
     ESP_LOGI(kTag, "%u aircraft", static_cast<unsigned>(n));
+#if CONFIG_PLANE_RADAR_DEBUG
+    logAircraft(parsed, n, center_lat, center_lon);
+#endif
     return true;
 }
 
