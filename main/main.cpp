@@ -14,11 +14,11 @@
 #include <esp_system.h>
 #endif
 
+#include "button.h"
 #include "config.h"
 #include "hardware/display.h"
 #include "platform.h"
 #include "services/adsb_client.h"
-#include "services/boot_button.h"
 #include "services/route_client.h"
 #include "services/wifi_setup.h"
 #include "settings.h"
@@ -130,19 +130,19 @@ void onRangeTap()
              static_cast<double>(ui::radar::rangeCurrent().outer_km));
 }
 
-void handleBootButton()
+/** Runs on the event loop task: only touches settings (thread-safe). */
+void onButton(void*, esp_event_base_t, int32_t id, void*)
 {
-    bootButtonPollLongPress();
-    switch (bootButtonConsumeTap())
+    switch (id)
     {
-        case BootTap::kSingle:
+        case BUTTON_EVENT_TAP:
             onRangeTap();
             break;
-        case BootTap::kDouble:
+        case BUTTON_EVENT_DOUBLE_TAP:
             onViewToggle();
             break;
-        case BootTap::kNone:
-            break;
+        default:
+            break;  // long press: handled by wifi_setup
     }
 }
 
@@ -194,7 +194,6 @@ void step()
 #if CONFIG_PLANE_RADAR_DEBUG
     logDebugStats();
 #endif
-    handleBootButton();
     const bool switched_network = wifiLoop();
     const bool settings_changed = g_settings_changed.exchange(false);
     if ((switched_network || settings_changed) && g_radar_visible &&
@@ -263,8 +262,12 @@ extern "C" void app_main()
                                                SETTINGS_EVENT_CHANGED,
                                                onSettingsChanged,
                                                nullptr));
+    ESP_ERROR_CHECK(esp_event_handler_register(BUTTON_EVENT,
+                                               ESP_EVENT_ANY_ID,
+                                               onButton,
+                                               nullptr));
     wifiInit();
-    bootButtonInit();
+    ESP_ERROR_CHECK(button_init());
     displayInit();
     if (wifiShowsSetupScreenOnBoot())
     {

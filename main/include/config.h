@@ -25,12 +25,6 @@ constexpr unsigned long kWifiDownGraceMs = 4000;
 /** Minimum interval between background reconnect tries. */
 constexpr unsigned long kWifiReconnectIntervalMs = 15000;
 
-// --- BOOT button (ESP32-C3 Super Mini, active LOW) ---
-constexpr gpio_num_t kBootPin = GPIO_NUM_9;
-constexpr unsigned long kBootResetHoldMs = 3000UL;
-/** Ignore BOOT taps shorter than this (debounce). */
-constexpr unsigned long kBootTapMinMs = 40UL;
-
 // --- Display: GC9A01 1.28" round 240×240 (SPI) ---
 constexpr gpio_num_t kDisplayPinRst = GPIO_NUM_0;
 constexpr gpio_num_t kDisplayPinCs = GPIO_NUM_1;
@@ -66,8 +60,6 @@ constexpr const char* kLocalAirports[] = {"CDG", "ORY", "LBG", "BVA"};
 constexpr float kPlaneViewSwitchMarginKm = 1.0f;
 /** Positions older than this are considered too stale to show. */
 constexpr unsigned long kPlaneViewStaleMs = 30000;
-/** Maximum gap between the two taps of a double tap. */
-constexpr unsigned long kBootDoubleTapMs = 400;
 
 // --- UI colors (RGB565) — status screens ---
 constexpr uint16_t kColorBlack = 0x0000;

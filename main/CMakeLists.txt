@@ -5,7 +5,6 @@ idf_component_register(
         "hardware/display.cpp"
         "hardware/display_font.cpp"
         "services/adsb_client.cpp"
-        "services/boot_button.cpp"
         "services/dns_server.cpp"
         "services/route_client.cpp"
         "services/settings_store.cpp"
@@ -20,7 +19,7 @@ idf_component_register(
     EMBED_FILES "data/ui_font.vlw"
     PRIV_REQUIRES
         nvs_flash esp_wifi esp_netif esp_event esp_http_client
-        esp_http_server esp_timer esp_driver_gpio mbedtls lwip settings
+        esp_http_server esp_timer esp_driver_gpio mbedtls lwip settings button
 )
 
 # Resolve version.h, generated into the build dir by the Makefile `version`

@@ -10,9 +10,9 @@
 #include <atomic>
 #include <cstring>
 
+#include "button.h"
 #include "config.h"
 #include "platform.h"
-#include "services/boot_button.h"
 #include "services/dns_server.h"
 #include "services/settings_store.h"
 #include "services/web_portal.h"
@@ -38,6 +38,9 @@ constexpr bool kSetupAp = false;
 
 std::atomic<bool> s_has_ip{false};
 std::atomic<bool> s_auto_reconnect{false};
+/** Long press seen by the event loop; the reset runs in the main task, which
+ * owns the display. */
+std::atomic<bool> s_reset_requested{false};
 esp_netif_t* s_sta_netif = nullptr;
 
 void onEvent(void*, esp_event_base_t base, int32_t id, void* data)
@@ -67,6 +70,21 @@ void onEvent(void*, esp_event_base_t base, int32_t id, void* data)
     else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP)
     {
         s_has_ip = false;
+    }
+}
+
+void onLongPress(void*, esp_event_base_t, int32_t, void*)
+{
+    s_reset_requested = true;
+}
+
+/** Resets and reboots if the button was held; checked by every wait loop. */
+void handleResetRequest()
+{
+    if (s_reset_requested.exchange(false))
+    {
+        ESP_LOGI(kTag, "BOOT held - resetting WiFi");
+        wifiResetCredentialsAndReboot();
     }
 }
 
@@ -103,7 +121,7 @@ bool waitForLinkWithUi(unsigned long attempt_ms)
         {
             return true;
         }
-        bootButtonPollLongPress();
+        handleResetRequest();
         statusScreenConnectingTick();
         delayMs(config::kWifiConnectingFrameMs);
     }
@@ -257,7 +275,7 @@ bool runConfigPortal()
     bool connected = false;
     while (!connected)
     {
-        bootButtonPollLongPress();
+        handleResetRequest();
         if (config::kWifiPortalTimeoutSec > 0 &&
             millis() - started >= config::kWifiPortalTimeoutSec * 1000UL)
         {
@@ -324,6 +342,10 @@ void wifiInit()
                                                onEvent,
                                                nullptr));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
+    ESP_ERROR_CHECK(esp_event_handler_register(BUTTON_EVENT,
+                                               BUTTON_EVENT_LONG_PRESS,
+                                               onLongPress,
+                                               nullptr));
 
     if (mdns_init() == ESP_OK)
     {
@@ -365,6 +387,7 @@ bool wifiReconnect()
 
 bool wifiLoop()
 {
+    handleResetRequest();
     services::portal::Form form;
     if (!services::portal::takeForm(&form))
     {

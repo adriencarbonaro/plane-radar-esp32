@@ -1,0 +1,29 @@
+menu "Plane Radar button"
+
+config PLANE_RADAR_BUTTON_GPIO
+    int "Button GPIO (active low)"
+    default 9
+    range 0 48
+    help
+        BOOT button of the ESP32-C3 Super Mini.
+
+config PLANE_RADAR_BUTTON_TAP_MIN_MS
+    int "Shortest tap (ms)"
+    default 40
+    help
+        Shorter presses are ignored (contact bounce).
+
+config PLANE_RADAR_BUTTON_DOUBLE_TAP_MS
+    int "Double tap window (ms)"
+    default 400
+    help
+        Maximum time between the releases of the two taps. A single tap is
+        reported only after this delay.
+
+config PLANE_RADAR_BUTTON_LONG_PRESS_MS
+    int "Long press (ms)"
+    default 3000
+    help
+        Hold time that resets Wi-Fi and the settings.
+
+endmenu
