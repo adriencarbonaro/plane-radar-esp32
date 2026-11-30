@@ -81,15 +81,8 @@
 #define COLOR_BLACK lv_color_make(0, 0, 0)
 #define COLOR_WHITE lv_color_make(255, 255, 255)
 
-/** Red aircraft and plane view arrow. With the panel in RGB order (see the
- *  display's BGR option), red and blue are swapped, as in the C++ version. */
-#if CONFIG_PLANE_RADAR_DISPLAY_BGR
 #define COLOR_AIRCRAFT lv_color_make(255, 0, 0)
 #define COLOR_ARROW lv_color_make(255, 60, 60)
-#else
-#define COLOR_AIRCRAFT lv_color_make(0, 0, 255)
-#define COLOR_ARROW lv_color_make(60, 60, 255)
-#endif
 
 // --- Text (fonts.c) ---------------------------------------------------------
 

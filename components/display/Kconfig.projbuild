@@ -33,10 +33,9 @@ config PLANE_RADAR_DISPLAY_INVERT
 
 config PLANE_RADAR_DISPLAY_BGR
     bool "BGR color order (MADCTL BGR bit)"
-    default n
+    default y
     help
-        The C++ version left this bit clear (LovyanGFX rgb_order = true) and
-        swapped red and blue in the color of aircraft and of the plane view
-        arrow. The UI keeps that swap while this option is off.
+        The panel takes blue first, as most GC9A01 modules. If red and blue
+        show swapped (red aircraft drawn blue), turn this off.
 
 endmenu
