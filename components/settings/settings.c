@@ -7,6 +7,7 @@
 #include <nvs.h>
 
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 ESP_EVENT_DEFINE_BASE(SETTINGS_EVENT);
@@ -24,6 +25,19 @@ static const char* TAG = "settings";
 #define KEY_VIEW "planeView"  // u8, 1 = nearest aircraft
 
 #define DEFAULT_RANGE_INDEX 3  // 25 km ring
+#define KM_PER_MILE 1.609344f
+
+/**
+ * Ring 3 distances (km). For ADS-B on a 1.28" display:
+ *   5 km: pattern / very local (airfield vicinity)
+ *  10 km: neighborhood spotting
+ *  15 km: wider local area
+ *  25 km: metro / regional picture (default)
+ */
+static const float s_range_ring3_km[] = {5.0f, 10.0f, 15.0f, 25.0f};
+_Static_assert(sizeof(s_range_ring3_km) / sizeof(s_range_ring3_km[0]) ==
+                   SETTINGS_RANGE_COUNT,
+               "one distance per range preset");
 #define DEFAULT_USE_MILES false
 #define DEFAULT_SHOW_RUNWAYS true
 
@@ -384,4 +398,23 @@ esp_err_t settings_reset(void)
         ESP_LOGE(TAG, "reset: %s", esp_err_to_name(err));
     }
     return err;
+}
+
+float settings_range_ring3_km(uint8_t index)
+{
+    return s_range_ring3_km[index < SETTINGS_RANGE_COUNT ? index
+                                                         : DEFAULT_RANGE_INDEX];
+}
+
+void settings_range_label(uint8_t index, bool miles, char* buf, size_t len)
+{
+    const float km = settings_range_ring3_km(index);
+    if (miles)
+    {
+        snprintf(buf, len, "%dmi", (int)lroundf(km / KM_PER_MILE));
+    }
+    else
+    {
+        snprintf(buf, len, "%dkm", (int)lroundf(km));
+    }
 }

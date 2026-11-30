@@ -10,6 +10,7 @@
 #include <esp_event.h>
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -71,6 +72,15 @@ esp_err_t settings_set(const settings_t* in, uint32_t fields);
 /** Location, units and runway overlay back to their defaults (Wi-Fi reset).
  */
 esp_err_t settings_reset(void);
+
+/**
+ * Distance labelled on ring 3 of the radar (3/4 of the outer ring), in km, for
+ * a range preset. An invalid index gives the default preset.
+ */
+float settings_range_ring3_km(uint8_t index);
+
+/** Label of a range preset, e.g. "10km" or "6mi". */
+void settings_range_label(uint8_t index, bool miles, char* buf, size_t len);
 
 #ifdef __cplusplus
 }

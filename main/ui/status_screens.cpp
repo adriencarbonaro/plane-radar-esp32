@@ -1,6 +1,7 @@
 #include "ui/status_screens.h"
 
 #include <lgfx/v1/lgfx_fonts.hpp>
+#include <sdkconfig.h>
 
 #include <cmath>
 #include <cstddef>
@@ -10,6 +11,7 @@
 #include "config.h"
 #include "hardware/display.h"
 #include "hardware/display_font.h"
+#include "portal.h"
 
 namespace
 {
@@ -260,10 +262,10 @@ void statusScreenPortal()
     const TextLine lines[] = {
         {"Wi-Fi setup", 1.15f, &kPortalGfxTitle},
         {"1. Join network:", 1.05f, &kPortalGfxBody},
-        {config::kPortalApName, 1.12f, &kPortalGfxEmphasis},
+        {CONFIG_PLANE_RADAR_AP_SSID, 1.12f, &kPortalGfxEmphasis},
         {"2. Open in browser:", 1.05f, &kPortalGfxBody},
-        {config::kPortalHostUrl, 1.12f, &kPortalGfxEmphasis},
-        {"or 192.168.4.1", 1.0f, &kPortalGfxBody},
+        {CONFIG_PLANE_RADAR_HOSTNAME ".local", 1.12f, &kPortalGfxEmphasis},
+        {"or " PORTAL_AP_IP, 1.0f, &kPortalGfxBody},
     };
     drawTextBlock(config::kColorYellow,
                   config::kTextOnYellow,

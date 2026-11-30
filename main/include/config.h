@@ -7,23 +7,9 @@
 namespace config
 {
 
-// --- Wi-Fi portal ---
-constexpr char kPortalApName[] = "PlaneRadar-Setup";
-constexpr char kPortalIp[] = "192.168.4.1";
-/** mDNS host (no ".local" suffix); browser: http://plane-radar.local */
-constexpr char kPortalHostname[] = "plane-radar";
-constexpr char kPortalHostUrl[] = "plane-radar.local";
-
-/** Per-attempt STA connect wait (ms); retried kWifiConnectAttempts times. */
-constexpr unsigned long kWifiConnectAttemptMs = 15000;
-constexpr uint8_t kWifiConnectAttempts = 3;
-constexpr unsigned long kWifiPortalTimeoutSec =
-    0;  // 0 = no timeout while configuring
+// --- Status screens ---
+/** Connecting spinner frame period. */
 constexpr unsigned long kWifiConnectingFrameMs = 50;
-/** Wait after disconnect before reconnecting (avoids portal on brief drops). */
-constexpr unsigned long kWifiDownGraceMs = 4000;
-/** Minimum interval between background reconnect tries. */
-constexpr unsigned long kWifiReconnectIntervalMs = 15000;
 
 // --- Display: GC9A01 1.28" round 240×240 (SPI) ---
 constexpr gpio_num_t kDisplayPinRst = GPIO_NUM_0;

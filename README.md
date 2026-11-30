@@ -62,19 +62,28 @@ release build leaves this code out entirely.
 ## First boot
 
 1. Join the `PlaneRadar-Setup` Wi-Fi network.
-2. Open `http://192.168.4.1` (or `http://plane-radar.local`).
-3. Enter your 2.4 GHz network, and your **latitude and longitude** (Amsterdam by default).
+2. The setup page usually opens by itself. Otherwise open `http://192.168.4.1`
+   (or `http://plane-radar.local`).
+3. Enter your 2.4 GHz network, and your **latitude and longitude** (Amsterdam by
+   default, see `menuconfig` > Plane Radar defaults).
 
-The same page stays available on your local network afterwards.
+The setup network is a captive portal: while it is up, a small DNS server
+answers every name with the device's address and unknown pages redirect to the
+setup page. Phones check for internet access right after joining a network, so
+they land on the page and show "Sign in to network". It is a convenience only:
+typing the address works too.
+
+Once connected to your network, the access point and the DNS server stop. The
+same page stays available at `http://plane-radar.local` or the device's IP.
 
 ## Differences from the original
 
 | Original (Arduino) | This port |
 |---|---|
-| WiFiManager | custom portal: `wifi_setup`, `web_portal`, `dns_server` |
+| WiFiManager | `net` (Wi-Fi state machine) and `portal` (page, captive DNS) components |
 | HTTPClient + hand-written chunked decoder | `esp_http_client` |
 | TLS without verification (`setInsecure`) | certificate verified (ESP-IDF bundle) |
-| Preferences | NVS wrapper `settings_store` |
+| Preferences | `settings` component (NVS) |
 | ESPmDNS | `espressif/mdns` component |
 | `setup()` / `loop()` | `app_main()` |
 
