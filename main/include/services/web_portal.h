@@ -10,11 +10,15 @@ struct Form
 {
     char ssid[33];
     char pass[65];
-    char lat[24];
-    char lon[24];
+    /** false when latitude or longitude is missing or not a number. */
+    bool has_location;
+    double lat;
+    double lon;
     bool miles;
     bool runways;
-    char range[4];
+    /** false when the range is missing or not a number. */
+    bool has_range;
+    uint8_t range_index;
 };
 
 /** Starts the HTTP server (idempotent). The same server runs on the AP and the

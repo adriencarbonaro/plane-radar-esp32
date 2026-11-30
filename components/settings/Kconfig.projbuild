@@ -1,0 +1,16 @@
+menu "Plane Radar defaults"
+
+config PLANE_RADAR_DEFAULT_LAT
+    string "Radar latitude"
+    default "52.3676"
+    help
+        Radar center (decimal degrees, -90..90) until one is entered on the
+        setup page, and again after the 3 s Wi-Fi reset.
+
+config PLANE_RADAR_DEFAULT_LON
+    string "Radar longitude"
+    default "4.9041"
+    help
+        Radar center (decimal degrees, -180..180).
+
+endmenu

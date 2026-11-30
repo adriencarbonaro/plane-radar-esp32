@@ -14,6 +14,7 @@ bool wifiSetupConnect();
 bool wifiReconnect();
 /**
  * Applies settings received from the LAN portal; call every loop iteration.
- * Returns true when display settings changed (the screen needs a redraw).
+ * Returns true after switching networks (the connecting screen was shown, the
+ * radar needs a redraw). Display changes are announced by SETTINGS_EVENT.
  */
 bool wifiLoop();

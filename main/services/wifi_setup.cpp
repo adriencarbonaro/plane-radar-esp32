@@ -14,17 +14,16 @@
 #include "platform.h"
 #include "services/boot_button.h"
 #include "services/dns_server.h"
-#include "services/radar_location.h"
 #include "services/settings_store.h"
 #include "services/web_portal.h"
-#include "ui/radar_range.h"
+#include "settings.h"
 #include "ui/status_screens.h"
 
 namespace
 {
 
 constexpr char kTag[] = "wifi";
-/** Separate from planeradar prefs (rangeInit). */
+/** Separate from the user settings (settings component). */
 constexpr char kWifiPrefsNamespace[] = "wifi";
 constexpr char kPrefsForcePortalKey[] = "portal";
 /** 8.5 dBm (unit: 0.25 dBm). C3 Super Mini boards connect poorly at full power.
@@ -151,16 +150,33 @@ bool connectSavedNetwork()
     return false;
 }
 
-/** Saves the location and display options. */
+/** Saves the location and display options; invalid values are kept as is. */
 void applyDisplaySettings(const services::portal::Form& form)
 {
-    if (!services::location::saveFromStrings(form.lat, form.lon))
+    settings_t s = {};
+    uint32_t fields = SETTINGS_FIELD_MILES | SETTINGS_FIELD_RUNWAYS;
+    s.use_miles = form.miles;
+    s.show_runways = form.runways;
+    if (form.has_location)
+    {
+        s.lat = form.lat;
+        s.lon = form.lon;
+        fields |= SETTINGS_FIELD_LOCATION;
+    }
+    else
     {
         ESP_LOGW(kTag, "Invalid lat/lon in portal - keeping previous location");
     }
-    ui::radar::saveMilesFromPortal(form.miles ? "T" : "");
-    ui::radar::saveRunwaysFromPortal(form.runways ? "T" : "");
-    ui::radar::saveRangeFromPortal(form.range);
+    if (form.has_range)
+    {
+        s.range_index = form.range_index;
+        fields |= SETTINGS_FIELD_RANGE;
+    }
+    else
+    {
+        ESP_LOGW(kTag, "Invalid range in portal - keeping current range");
+    }
+    settings_set(&s, fields);
 }
 
 /** true if the form asks for a different network or password. */
@@ -292,7 +308,6 @@ bool wifiIsConnected() { return s_has_ip; }
 void wifiInit()
 {
     ESP_ERROR_CHECK(esp_netif_init());
-    ESP_ERROR_CHECK(esp_event_loop_create_default());
     s_sta_netif = esp_netif_create_default_wifi_sta();
     esp_netif_create_default_wifi_ap();  // default IP: 192.168.4.1
     ESP_ERROR_CHECK(
@@ -335,8 +350,7 @@ void wifiResetCredentialsAndReboot()
     }
     radioStop();
     esp_wifi_restore();  // erases the credentials
-    services::location::clear();
-    ui::radar::unitsReset();
+    settings_reset();
     ESP_LOGI(kTag, "WiFi credentials, location, and units cleared");
     statusScreenWifiReset();
     delayMs(800);
@@ -356,10 +370,10 @@ bool wifiLoop()
     {
         return false;
     }
-    applyDisplaySettings(form);
+    applyDisplaySettings(form);  // redraw: SETTINGS_EVENT_CHANGED
     if (!wantsNewCredentials(form))
     {
-        return true;
+        return false;
     }
     delayMs(500);  // let the browser receive the reply
     const wifi_config_t previous = storedConfig();

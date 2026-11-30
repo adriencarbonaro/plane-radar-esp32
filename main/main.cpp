@@ -3,8 +3,11 @@
  * ESP-IDF port of https://github.com/MatixYo/ESP32-Plane-Radar (MIT).
  */
 
+#include <esp_event.h>
 #include <esp_log.h>
 #include <nvs_flash.h>
+
+#include <atomic>
 
 #if CONFIG_PLANE_RADAR_DEBUG
 #include <esp_heap_caps.h>
@@ -16,9 +19,9 @@
 #include "platform.h"
 #include "services/adsb_client.h"
 #include "services/boot_button.h"
-#include "services/radar_location.h"
 #include "services/route_client.h"
 #include "services/wifi_setup.h"
+#include "settings.h"
 #include "ui/plane_view.h"
 #include "ui/radar_display.h"
 #include "ui/radar_range.h"
@@ -36,6 +39,9 @@ unsigned long g_wifi_down_since = 0;
 unsigned long g_last_reconnect_ms = 0;
 unsigned long g_last_redraw_ms = 0;
 TaskHandle_t g_adsb_task = nullptr;
+/** Set from the event loop task when a setting changed; the main task redraws.
+ */
+std::atomic<bool> g_settings_changed{false};
 
 #if CONFIG_PLANE_RADAR_DEBUG
 /** Memory report: free heap now / lowest ever / largest block (TLS needs a big
@@ -64,9 +70,16 @@ void logDebugStats()
 }
 #endif
 
+bool planeViewSelected()
+{
+    settings_t s;
+    settings_get(&s);
+    return s.view == SETTINGS_VIEW_PLANE;
+}
+
 void drawCurrentView()
 {
-    if (ui::radar::planeViewSelected())
+    if (planeViewSelected())
     {
         ui::planeViewDraw();
     }
@@ -87,32 +100,34 @@ void showRadarIfConnected()
     g_radar_visible = true;
 }
 
+void onSettingsChanged(void*, esp_event_base_t, int32_t, void*)
+{
+    g_settings_changed = true;
+}
+
+// Both taps only change a setting: the redraw follows SETTINGS_EVENT_CHANGED.
 void onViewToggle()
 {
-    ui::radar::toggleView();
-    ESP_LOGI(kTag,
-             "View: %s",
-             ui::radar::planeViewSelected() ? "plane" : "radar");
-    if (g_radar_visible && wifiIsConnected())
-    {
-        drawCurrentView();
-    }
+    settings_t s;
+    settings_get(&s);
+    s.view = s.view == SETTINGS_VIEW_PLANE ? SETTINGS_VIEW_RADAR
+                                           : SETTINGS_VIEW_PLANE;
+    settings_set(&s, SETTINGS_FIELD_VIEW);
 }
 
 void onRangeTap()
 {
-    ui::radar::rangeNext();
+    settings_t s;
+    settings_get(&s);
+    s.range_index =
+        static_cast<uint8_t>((s.range_index + 1) % SETTINGS_RANGE_COUNT);
+    settings_set(&s, SETTINGS_FIELD_RANGE);
     char range_label[12];
     ui::radar::formatCurrentRing3Label(range_label, sizeof(range_label));
     ESP_LOGI(kTag,
              "Range: %s (outer ~%.0f km)",
              range_label,
              static_cast<double>(ui::radar::rangeCurrent().outer_km));
-
-    if (g_radar_visible && wifiIsConnected())
-    {
-        drawCurrentView();
-    }
 }
 
 void handleBootButton()
@@ -146,8 +161,10 @@ void adsbFetchTask(void*)
             if (!fetched_once ||
                 millis() - last_fetch_ms >= config::kAdsbFetchIntervalMs)
             {
-                services::adsb::fetchUpdate(services::location::lat(),
-                                            services::location::lon(),
+                settings_t s;
+                settings_get(&s);
+                services::adsb::fetchUpdate(s.lat,
+                                            s.lon,
                                             ui::radar::fetchRadiusKm());
                 fetched_once = true;
                 last_fetch_ms = millis();
@@ -178,9 +195,12 @@ void step()
     logDebugStats();
 #endif
     handleBootButton();
-    if (wifiLoop() && g_radar_visible && wifiIsConnected())
+    const bool switched_network = wifiLoop();
+    const bool settings_changed = g_settings_changed.exchange(false);
+    if ((switched_network || settings_changed) && g_radar_visible &&
+        wifiIsConnected())
     {
-        drawCurrentView();  // range, units or runways changed from the web page
+        drawCurrentView();
     }
 
     if (!wifiIsConnected())
@@ -218,7 +238,7 @@ void step()
         else if (millis() - g_last_redraw_ms >= config::kRadarRedrawIntervalMs)
         {
             g_last_redraw_ms = millis();
-            if (ui::radar::planeViewSelected())
+            if (planeViewSelected())
             {
                 ui::planeViewDraw();
             }
@@ -237,6 +257,12 @@ extern "C" void app_main()
     ESP_LOGI(kTag, "Plane Radar %s", DESCRIBE);
 
     initNvs();
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    ESP_ERROR_CHECK(settings_init());
+    ESP_ERROR_CHECK(esp_event_handler_register(SETTINGS_EVENT,
+                                               SETTINGS_EVENT_CHANGED,
+                                               onSettingsChanged,
+                                               nullptr));
     wifiInit();
     bootButtonInit();
     displayInit();
@@ -244,8 +270,6 @@ extern "C" void app_main()
     {
         statusScreenPortal();
     }
-    services::location::init();
-    ui::radar::rangeInit();
     services::adsb::init();
     services::route::init();
 

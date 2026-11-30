@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "settings.h"
+
 namespace ui::radar
 {
 
@@ -11,9 +13,9 @@ namespace ui::radar
  *
  * Recommended for ADS-B on a 1.28″ display:
  *   5 km  — pattern / very local (airfield vicinity)
- *  10 km  — default; neighborhood spotting
+ *  10 km  — neighborhood spotting
  *  15 km  — wider local area
- *  25 km  — metro / regional picture
+ *  25 km  — default; metro / regional picture
  *
  * Outer radius (for aircraft math) is ring-3 distance ÷ 0.75.
  */
@@ -35,33 +37,18 @@ constexpr RangePreset kRangePresets[] = {
 
 constexpr size_t kRangePresetCount =
     sizeof(kRangePresets) / sizeof(kRangePresets[0]);
+static_assert(kRangePresetCount == SETTINGS_RANGE_COUNT,
+              "settings validates range_index against SETTINGS_RANGE_COUNT");
 
-/** Load saved range and distance units from flash. Call once after boot. */
-void rangeInit();
-/** Cycle preset and save to flash. */
-void rangeNext();
-/** Select a preset by index and save it; out-of-range indexes are ignored. */
-void rangeSet(uint8_t index);
+/** Preset of the current range setting. */
 const RangePreset& rangeCurrent();
-uint8_t rangeIndex();
 /** ADSB fetch radius (km): scaled to screen edge so beyond-ring dots have data.
  */
 float fetchRadiusKm();
 
 bool useMiles();
-/** View saved in flash: true = nearest aircraft, false = radar. */
-bool planeViewSelected();
-void toggleView();
 bool showRunways();
-/** WiFi portal checkbox: "T" = miles, otherwise km. */
-void saveMilesFromPortal(const char* checkbox_value);
-void saveRunwaysFromPortal(const char* checkbox_value);
-/** WiFi portal select: preset index ("0".."3"); anything else keeps the current
- * range. */
-void saveRangeFromPortal(const char* select_value);
 void formatRing3Label(char* buf, size_t len, float ring3_km, bool use_miles);
 void formatCurrentRing3Label(char* buf, size_t len);
-/** Reset distance units to km (e.g. with WiFi credential wipe). */
-void unitsReset();
 
 }  // namespace ui::radar

@@ -7,7 +7,7 @@
 
 #include "data/large_airports.h"
 #include "hardware/display_font.h"
-#include "services/radar_location.h"
+#include "settings.h"
 #include "ui/radar_range.h"
 #include "ui/radar_theme.h"
 
@@ -96,11 +96,12 @@ void offsetKmFromCenter(float lat,
 {
     // Longitude degrees shrink toward the poles; scale by cos(latitude) so
     // east-west distance isn't overstated away from the equator.
-    const float center_lat_rad =
-        static_cast<float>(services::location::lat()) * kDegToRad;
-    *dx_km = static_cast<float>(lon - services::location::lon()) * kKmPerDeg *
-             cosf(center_lat_rad);
-    *dy_km = static_cast<float>(lat - services::location::lat()) * kKmPerDeg;
+    settings_t center;
+    settings_get(&center);
+    const float center_lat_rad = static_cast<float>(center.lat) * kDegToRad;
+    *dx_km =
+        static_cast<float>(lon - center.lon) * kKmPerDeg * cosf(center_lat_rad);
+    *dy_km = static_cast<float>(lat - center.lat) * kKmPerDeg;
     *dist_km = sqrtf((*dx_km) * (*dx_km) + (*dy_km) * (*dy_km));
 }
 

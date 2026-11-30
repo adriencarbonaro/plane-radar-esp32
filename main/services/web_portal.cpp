@@ -8,10 +8,11 @@
 
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "config.h"
-#include "services/radar_location.h"
+#include "settings.h"
 #include "ui/radar_range.h"
 
 namespace services::portal
@@ -118,18 +119,20 @@ esp_err_t handleRoot(httpd_req_t* req)
          "maxlength=\"64\" placeholder=\"leave empty to keep (same "
          "network)\"></label>");
 
+    settings_t settings;
+    settings_get(&settings);
     char buf[160];
     snprintf(buf,
              sizeof(buf),
              "<label>Latitude<input name=\"lat\" type=\"number\" step=\"any\" "
              "value=\"%.6f\"></label>",
-             services::location::lat());
+             settings.lat);
     send(req, buf);
     snprintf(buf,
              sizeof(buf),
              "<label>Longitude<input name=\"lon\" type=\"number\" step=\"any\" "
              "value=\"%.6f\"></label>",
-             services::location::lon());
+             settings.lon);
     send(req, buf);
     send(req,
          "<label>Radar range (distance of the outer labelled ring)"
@@ -140,12 +143,12 @@ esp_err_t handleRoot(httpd_req_t* req)
         ui::radar::formatRing3Label(label,
                                     sizeof(label),
                                     ui::radar::kRangePresets[i].ring3_km,
-                                    ui::radar::useMiles());
+                                    settings.use_miles);
         snprintf(buf,
                  sizeof(buf),
                  "<option value=\"%u\"%s>%s</option>",
                  static_cast<unsigned>(i),
-                 i == ui::radar::rangeIndex() ? " selected" : "",
+                 i == settings.range_index ? " selected" : "",
                  label);
         send(req, buf);
     }
@@ -154,13 +157,13 @@ esp_err_t handleRoot(httpd_req_t* req)
              sizeof(buf),
              "<label><input type=\"checkbox\" name=\"miles\" value=\"T\"%s> "
              "Distances in miles</label>",
-             ui::radar::useMiles() ? " checked" : "");
+             settings.use_miles ? " checked" : "");
     send(req, buf);
     snprintf(buf,
              sizeof(buf),
              "<label><input type=\"checkbox\" name=\"runways\" value=\"T\"%s> "
              "Show airport runways</label>",
-             ui::radar::showRunways() ? " checked" : "");
+             settings.show_runways ? " checked" : "");
     send(req, buf);
     send(req, "<button type=\"submit\">Save</button></form></body></html>");
     return httpd_resp_sendstr_chunk(req, nullptr);
@@ -223,6 +226,26 @@ bool formField(const char* body, const char* key, char* out, size_t out_len)
     return true;
 }
 
+/** Whole string must be a number; false for "" too. */
+bool parseDouble(const char* text, double* out)
+{
+    char* end = nullptr;
+    *out = strtod(text, &end);
+    return end != text && *end == '\0';
+}
+
+bool parseIndex(const char* text, uint8_t* out)
+{
+    char* end = nullptr;
+    const unsigned long v = strtoul(text, &end, 10);
+    if (end == text || *end != '\0' || v > UINT8_MAX)
+    {
+        return false;
+    }
+    *out = static_cast<uint8_t>(v);
+    return true;
+}
+
 esp_err_t handleSave(httpd_req_t* req)
 {
     if (req->content_len == 0 || req->content_len > kMaxBody)
@@ -243,21 +266,27 @@ esp_err_t handleSave(httpd_req_t* req)
     body[got] = '\0';
 
     Form form = {};
+    char lat[24];
+    char lon[24];
     char miles[2];
     char runways[2];
+    char range[4];
     // password: 64 chars max (63 for a WPA2 passphrase, 64 for a hex key).
     if (!formField(body, "ssid", form.ssid, sizeof(form.ssid)) ||
         !formField(body, "pass", form.pass, sizeof(form.pass)) ||
-        !formField(body, "lat", form.lat, sizeof(form.lat)) ||
-        !formField(body, "lon", form.lon, sizeof(form.lon)) ||
+        !formField(body, "lat", lat, sizeof(lat)) ||
+        !formField(body, "lon", lon, sizeof(lon)) ||
         !formField(body, "miles", miles, sizeof(miles)) ||
         !formField(body, "runways", runways, sizeof(runways)) ||
-        !formField(body, "range", form.range, sizeof(form.range)))
+        !formField(body, "range", range, sizeof(range)))
     {
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid form");
     }
+    form.has_location =
+        parseDouble(lat, &form.lat) && parseDouble(lon, &form.lon);
     form.miles = strcmp(miles, "T") == 0;
     form.runways = strcmp(runways, "T") == 0;
+    form.has_range = parseIndex(range, &form.range_index);
 
     httpd_resp_set_type(req, "text/html; charset=utf-8");
     send(req, kHead);
