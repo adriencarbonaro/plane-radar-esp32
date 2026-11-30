@@ -29,3 +29,8 @@ main/*/*.vlw
 main/data/large_airports_data.cpp
 main/include/data/large_airports.h
 
+
+# Vendored third-party code
+components/lwjson/*
+components/lwjson/*/*
+components/lwjson/*/*/*

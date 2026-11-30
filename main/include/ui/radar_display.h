@@ -2,7 +2,9 @@
 
 #include <LovyanGFX.hpp>
 
-#include "services/adsb_client.h"
+#include <cstdint>
+
+#include "flights.h"
 
 namespace ui
 {
@@ -11,8 +13,8 @@ namespace ui
 lgfx::LGFX_Sprite* frameSprite();
 
 /** Estimated (dead-reckoned) aircraft position, in km east and north. */
-void aircraftOffsetKm(const services::adsb::Aircraft& plane,
-                      unsigned long base_ms,
+void aircraftOffsetKm(const aircraft_t& plane,
+                      int64_t fetched_us,
                       float* dx_km,
                       float* dy_km);
 

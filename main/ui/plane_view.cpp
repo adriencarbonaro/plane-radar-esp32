@@ -1,15 +1,15 @@
 #include "ui/plane_view.h"
 
+#include <esp_timer.h>
+
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 
 #include "config.h"
+#include "flights.h"
 #include "hardware/display.h"
 #include "hardware/display_font.h"
-#include "platform.h"
-#include "services/adsb_client.h"
-#include "services/route_client.h"
 #include "ui/radar_display.h"
 #include "ui/radar_range.h"
 
@@ -17,10 +17,6 @@ namespace ui
 {
 namespace
 {
-
-using services::adsb::Aircraft;
-using services::route::Route;
-using services::route::Status;
 
 constexpr int kCx = 120;
 constexpr int kCy = 120;
@@ -31,7 +27,7 @@ char s_selected[9];
 
 struct Target
 {
-    Aircraft plane;
+    aircraft_t plane;
     float dx_km;
     float dy_km;
     float dist_km;
@@ -43,13 +39,12 @@ struct Target
  */
 bool selectTarget(Target* out)
 {
-    static Aircraft planes[services::adsb::kMaxAircraft];
-    unsigned long base_ms = 0;
+    static aircraft_t planes[FLIGHTS_MAX_AIRCRAFT];
+    int64_t fetched_us = 0;
     const size_t n =
-        services::adsb::snapshotAircraft(planes,
-                                         services::adsb::kMaxAircraft,
-                                         &base_ms);
-    if (base_ms == 0 || millis() - base_ms > config::kPlaneViewStaleMs)
+        flights_snapshot(planes, FLIGHTS_MAX_AIRCRAFT, &fetched_us);
+    if (fetched_us == 0 ||
+        esp_timer_get_time() - fetched_us > config::kPlaneViewStaleMs * 1000LL)
     {
         return false;
     }
@@ -63,7 +58,7 @@ bool selectTarget(Target* out)
     {
         Target t = {};
         t.plane = planes[i];
-        aircraftOffsetKm(planes[i], base_ms, &t.dx_km, &t.dy_km);
+        aircraftOffsetKm(planes[i], fetched_us, &t.dx_km, &t.dy_km);
         t.dist_km = sqrtf(t.dx_km * t.dx_km + t.dy_km * t.dy_km);
         if (t.dist_km > max_km)
         {
@@ -157,18 +152,18 @@ bool isLocalAirport(const char* code)
     return false;
 }
 
-void drawRoute(lgfx::LGFXBase& gfx, const Route& route)
+void drawRoute(lgfx::LGFXBase& gfx, const route_t& route)
 {
     const uint16_t grey = gfx.color565(150, 150, 150);
-    if (route.status != Status::kFound)
+    if (route.status != ROUTE_FOUND)
     {
-        drawFitted(gfx,
-                   route.status == Status::kPending ? "Looking up..."
-                                                    : "Route unknown",
-                   112,
-                   190,
-                   0.95f,
-                   grey);
+        drawFitted(
+            gfx,
+            route.status == ROUTE_PENDING ? "Looking up..." : "Route unknown",
+            112,
+            190,
+            0.95f,
+            grey);
         return;
     }
     // Arriving at a home airport: the interesting city is the origin.
@@ -215,11 +210,11 @@ void render(lgfx::LGFXBase& gfx)
         return;
     }
 
-    const Route route = services::route::lookup(t.plane.callsign);
+    const route_t route = flights_route(t.plane.callsign);
 
     drawBearingArrow(gfx, t.dx_km, t.dy_km);
     drawFitted(gfx, t.plane.callsign, 36, 110, 1.35f, TFT_WHITE);
-    if (route.status == Status::kFound)
+    if (route.status == ROUTE_FOUND)
     {
         drawFitted(gfx, route.airline, 60, 150, 0.85f, grey);
     }

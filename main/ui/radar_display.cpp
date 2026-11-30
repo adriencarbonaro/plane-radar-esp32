@@ -1,6 +1,7 @@
 #include "ui/radar_display.h"
 
 #include <esp_log.h>
+#include <esp_timer.h>
 #include <lgfx/v1/lgfx_fonts.hpp>
 
 #include <algorithm>
@@ -8,10 +9,9 @@
 #include <cstdlib>
 
 #include "config.h"
+#include "flights.h"
 #include "hardware/display.h"
 #include "hardware/display_font.h"
-#include "platform.h"
-#include "services/adsb_client.h"
 #include "settings.h"
 #include "ui/radar_range.h"
 #include "ui/radar_theme.h"
@@ -262,20 +262,21 @@ void offsetKmFromCenter(float lat,
  * track, so it moves smoothly between ADS-B updates. Uses the same flat
  * 1° ≈ 111 km projection as offsetKmFromCenter(), so it round-trips exactly.
  */
-void extrapolatedLatLon(const services::adsb::Aircraft& plane,
-                        unsigned long base_ms,
+void extrapolatedLatLon(const aircraft_t& plane,
+                        int64_t fetched_us,
                         float* lat,
                         float* lon)
 {
     *lat = plane.lat;
     *lon = plane.lon;
-    if (base_ms == 0 || plane.gs_knots <= 0.0f)
+    if (fetched_us == 0 || plane.gs_knots <= 0.0f)
     {
         return;
     }
     // Elapsed since the fix was measured = time since fetch + the fix's own
     // age.
-    const unsigned long elapsed_ms = (millis() - base_ms) + plane.pos_age_ms;
+    const int64_t elapsed_ms =
+        (esp_timer_get_time() - fetched_us) / 1000 + plane.pos_age_ms;
     const float elapsed_h = static_cast<float>(elapsed_ms) / 3600000.0f;
     const float dist_km = plane.gs_knots * 1.852f * elapsed_h;  // knots -> km
     if (dist_km <= 0.0f)
@@ -505,7 +506,7 @@ void applyTagStyle()
     }
 }
 
-int measureTagBlockWidth(const services::adsb::Aircraft& plane)
+int measureTagBlockWidth(const aircraft_t& plane)
 {
     applyTagStyle();
     int max_w = 0;
@@ -536,7 +537,7 @@ int measureTagBlockWidth(const services::adsb::Aircraft& plane)
     return max_w;
 }
 
-void drawAircraftTag(int x, int y, const services::adsb::Aircraft& plane)
+void drawAircraftTag(int x, int y, const aircraft_t& plane)
 {
     initTagLabelMetrics();
     applyTagStyle();
@@ -637,15 +638,13 @@ void drawAircraft()
     initLabelMetrics();
 
     // Snapshot under the adsb lock (the fetch may run on another thread).
-    static services::adsb::Aircraft planes[services::adsb::kMaxAircraft];
-    unsigned long base_ms = 0;
+    static aircraft_t planes[FLIGHTS_MAX_AIRCRAFT];
+    int64_t fetched_us = 0;
     const size_t n =
-        services::adsb::snapshotAircraft(planes,
-                                         services::adsb::kMaxAircraft,
-                                         &base_ms);
+        flights_snapshot(planes, FLIGHTS_MAX_AIRCRAFT, &fetched_us);
 
-    AircraftDrawItem items[services::adsb::kMaxAircraft];
-    BeyondDotDrawItem dots[services::adsb::kMaxAircraft];
+    AircraftDrawItem items[FLIGHTS_MAX_AIRCRAFT];
+    BeyondDotDrawItem dots[FLIGHTS_MAX_AIRCRAFT];
     size_t draw_count = 0;
     size_t dot_count = 0;
 
@@ -654,7 +653,7 @@ void drawAircraft()
         // Dead-reckoned position for smooth motion between fetches.
         float lat = 0.0f;
         float lon = 0.0f;
-        extrapolatedLatLon(planes[i], base_ms, &lat, &lon);
+        extrapolatedLatLon(planes[i], fetched_us, &lat, &lon);
 
         float dx_km = 0.0f;
         float dy_km = 0.0f;
@@ -904,14 +903,14 @@ lgfx::LGFX_Sprite* frameSprite()
     return ensureFrameSprite() ? &s_frame : nullptr;
 }
 
-void aircraftOffsetKm(const services::adsb::Aircraft& plane,
-                      unsigned long base_ms,
+void aircraftOffsetKm(const aircraft_t& plane,
+                      int64_t fetched_us,
                       float* dx_km,
                       float* dy_km)
 {
     float lat = 0.0f;
     float lon = 0.0f;
-    extrapolatedLatLon(plane, base_ms, &lat, &lon);
+    extrapolatedLatLon(plane, fetched_us, &lat, &lon);
     float dist_km = 0.0f;
     offsetKmFromCenter(lat, lon, dx_km, dy_km, &dist_km);
 }

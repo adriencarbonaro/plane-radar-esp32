@@ -4,8 +4,6 @@ idf_component_register(
         "data/large_airports_data.cpp"
         "hardware/display.cpp"
         "hardware/display_font.cpp"
-        "services/adsb_client.cpp"
-        "services/route_client.cpp"
         "ui/plane_view.cpp"
         "ui/radar_display.cpp"
         "ui/radar_range.cpp"
@@ -14,8 +12,8 @@ idf_component_register(
     INCLUDE_DIRS "include"
     EMBED_FILES "data/ui_font.vlw"
     PRIV_REQUIRES
-        nvs_flash esp_event esp_http_client esp_timer esp_driver_gpio mbedtls
-        settings button net portal
+        nvs_flash esp_event esp_timer esp_driver_gpio
+        settings button net portal flights
 )
 
 # Resolve version.h, generated into the build dir by the Makefile `version`

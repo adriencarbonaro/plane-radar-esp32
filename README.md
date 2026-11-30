@@ -52,7 +52,7 @@ Each variant keeps its own `sdkconfig` in its build folder, generated from
 ## Debug build
 
 Adds a memory report to the logs every 30 s (free heap, lowest free heap, largest
-free block, and the remaining stack of the main and ADS-B tasks):
+free block, and the remaining stack of the app tasks):
 
     make flash-monitor-debug   # debug firmware in build/debug
 
@@ -82,6 +82,7 @@ same page stays available at `http://plane-radar.local` or the device's IP.
 |---|---|
 | WiFiManager | `net` (Wi-Fi state machine) and `portal` (page, captive DNS) components |
 | HTTPClient + hand-written chunked decoder | `esp_http_client` |
+| ArduinoJson | LwJSON stream parser (vendored in `components/lwjson`) |
 | TLS without verification (`setInsecure`) | certificate verified (ESP-IDF bundle) |
 | Preferences | `settings` component (NVS) |
 | ESPmDNS | `espressif/mdns` component |

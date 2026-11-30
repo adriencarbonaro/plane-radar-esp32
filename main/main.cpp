@@ -13,16 +13,15 @@
 #if CONFIG_PLANE_RADAR_DEBUG
 #include <esp_heap_caps.h>
 #include <esp_system.h>
+#include <esp_timer.h>
 #endif
 
 #include "button.h"
 #include "config.h"
+#include "flights.h"
 #include "hardware/display.h"
 #include "net.h"
-#include "platform.h"
 #include "portal.h"
-#include "services/adsb_client.h"
-#include "services/route_client.h"
 #include "settings.h"
 #include "ui/plane_view.h"
 #include "ui/radar_display.h"
@@ -49,34 +48,51 @@ enum class Screen
 
 /** The main task: it owns the display. */
 TaskHandle_t g_ui_task = nullptr;
-TaskHandle_t g_adsb_task = nullptr;
 /** Set from the event loop task when a setting changed; the UI redraws. */
 std::atomic<bool> g_settings_changed{false};
 
 #if CONFIG_PLANE_RADAR_DEBUG
-/** Memory report: free heap now / lowest ever / largest block (TLS needs a big
- *  contiguous one), and the smallest remaining stack of each task. */
-void logDebugStats()
+/** Smallest remaining stack of a task (bytes), 0 if there is no such task. */
+unsigned stackLeft(const char* task)
 {
-    static unsigned long last_ms = 0;
-    if (last_ms != 0 &&
-        millis() - last_ms < CONFIG_PLANE_RADAR_DEBUG_INTERVAL_S * 1000UL)
-    {
-        return;
-    }
-    last_ms = millis();
-    ESP_LOGI(
-        "debug",
-        "heap free %u, min %u, largest block %u | stack left: main %u, "
-        "adsb %u",
-        static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_8BIT)),
-        static_cast<unsigned>(esp_get_minimum_free_heap_size()),
-        static_cast<unsigned>(
-            heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)),
-        static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)),
-        g_adsb_task != nullptr
-            ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(g_adsb_task))
-            : 0U);
+    TaskHandle_t handle = xTaskGetHandle(task);
+    return handle != nullptr
+               ? static_cast<unsigned>(uxTaskGetStackHighWaterMark(handle))
+               : 0U;
+}
+
+/** Memory report: free heap now / lowest ever / largest block (TLS needs a big
+ *  contiguous one), and the smallest remaining stack of the app's tasks. */
+void logDebugStats(void*)
+{
+    ESP_LOGI("debug",
+             "heap free %u, min %u, largest block %u | stack left: ui %u, "
+             "flights %u, net %u, button %u",
+             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_8BIT)),
+             static_cast<unsigned>(esp_get_minimum_free_heap_size()),
+             static_cast<unsigned>(
+                 heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)),
+             static_cast<unsigned>(uxTaskGetStackHighWaterMark(g_ui_task)),
+             stackLeft("flights"),
+             stackLeft("net"),
+             stackLeft("button"));
+}
+
+void startDebugStats()
+{
+    const esp_timer_create_args_t args = {
+        .callback = logDebugStats,
+        .arg = nullptr,
+        .dispatch_method = ESP_TIMER_TASK,
+        .name = "debug",
+        .skip_unhandled_events = true,
+    };
+    esp_timer_handle_t timer = nullptr;
+    ESP_ERROR_CHECK(esp_timer_create(&args, &timer));
+    ESP_ERROR_CHECK(esp_timer_start_periodic(
+        timer,
+        CONFIG_PLANE_RADAR_DEBUG_INTERVAL_S * 1000000ULL));
+    logDebugStats(nullptr);
 }
 #endif
 
@@ -152,37 +168,6 @@ void onButton(void*, esp_event_base_t, int32_t id, void*)
             break;
         default:
             break;
-    }
-}
-
-// ADS-B fetch runs on its own task: the HTTPS request blocks for ~1-2 s, and
-// keeping it off the main loop lets the radar keep redrawing (dead-reckoned) at
-// 4 Hz throughout. The task publishes into the shared aircraft buffer under a
-// lock; the render loop reads a snapshot.
-void adsbFetchTask(void*)
-{
-    unsigned long last_fetch_ms = 0;
-    bool fetched_once = false;
-    for (;;)
-    {
-        if (net_is_connected())
-        {
-            if (!fetched_once ||
-                millis() - last_fetch_ms >= config::kAdsbFetchIntervalMs)
-            {
-                settings_t s;
-                settings_get(&s);
-                services::adsb::fetchUpdate(s.lat,
-                                            s.lon,
-                                            ui::radar::fetchRadiusKm());
-                fetched_once = true;
-                last_fetch_ms = millis();
-            }
-            // Route requested by the plane view. Same task, so two TLS sessions
-            // never run at once (limited RAM).
-            services::route::processPending();
-        }
-        delayMs(200);
     }
 }
 
@@ -288,9 +273,6 @@ void animateScreen(Screen screen)
     for (;;)
     {
         const bool woken = ulTaskNotifyTake(pdTRUE, framePeriod(screen)) > 0;
-#if CONFIG_PLANE_RADAR_DEBUG
-        logDebugStats();
-#endif
         net_status_t status;
         net_get_status(&status);
         const Screen next = screenFor(status.state);
@@ -338,19 +320,17 @@ extern "C" void app_main()
     ESP_ERROR_CHECK(net_init());
     ESP_ERROR_CHECK(button_init());
     displayInit();
-    services::adsb::init();
-    services::route::init();
     if (portal_start() != ESP_OK)
     {
         ESP_LOGE(kTag, "settings page unavailable");
     }
+    flights_config_t flights = {};
+    flights.radius_km = ui::radar::fetchRadiusKm;
+    ESP_ERROR_CHECK(flights_start(&flights));
     ESP_ERROR_CHECK(net_start());
-
-    if (xTaskCreate(adsbFetchTask, "adsb", 12288, nullptr, 1, &g_adsb_task) !=
-        pdPASS)
-    {
-        ESP_LOGE(kTag, "adsb task creation failed");
-    }
+#if CONFIG_PLANE_RADAR_DEBUG
+    startDebugStats();
+#endif
 
     runUi();
 }
