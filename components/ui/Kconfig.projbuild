@@ -1,0 +1,10 @@
+menu "Plane Radar screens"
+
+config PLANE_RADAR_HOME_AIRPORTS
+    string "Home airports (IATA codes)"
+    default "CDG ORY LBG BVA"
+    help
+        Space-separated. In the nearest-aircraft view, an aircraft flying to
+        one of them shows where it comes from instead of where it goes.
+
+endmenu

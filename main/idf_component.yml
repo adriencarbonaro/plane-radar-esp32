@@ -1,6 +1,2 @@
 dependencies:
   idf: ">=5.3"
-  # Not in the Espressif component registry: fetched from GitHub
-  LovyanGFX:
-    git: https://github.com/lovyan03/LovyanGFX.git
-    version: "1.2.36"

@@ -1,0 +1,42 @@
+menu "Plane Radar display (GC9A01, SPI)"
+
+config PLANE_RADAR_DISPLAY_PIN_SCLK
+    int "SCL (SPI clock) GPIO"
+    default 4
+
+config PLANE_RADAR_DISPLAY_PIN_MOSI
+    int "SDA (SPI MOSI) GPIO"
+    default 3
+
+config PLANE_RADAR_DISPLAY_PIN_CS
+    int "CS GPIO"
+    default 1
+
+config PLANE_RADAR_DISPLAY_PIN_DC
+    int "DC GPIO"
+    default 10
+
+config PLANE_RADAR_DISPLAY_PIN_RST
+    int "RST GPIO"
+    default 0
+
+config PLANE_RADAR_DISPLAY_SPI_MHZ
+    int "SPI clock (MHz)"
+    default 40
+    range 1 80
+
+config PLANE_RADAR_DISPLAY_INVERT
+    bool "Invert colors"
+    default y
+    help
+        Most GC9A01 modules need it for correct black output.
+
+config PLANE_RADAR_DISPLAY_BGR
+    bool "BGR color order (MADCTL BGR bit)"
+    default n
+    help
+        The C++ version left this bit clear (LovyanGFX rgb_order = true) and
+        swapped red and blue in the color of aircraft and of the plane view
+        arrow. The UI keeps that swap while this option is off.
+
+endmenu

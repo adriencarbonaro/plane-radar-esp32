@@ -33,12 +33,13 @@ Hardware: ESP32-C3 Super Mini + 1.28" round GC9A01 display (240×240, SPI).
 - **Nearest aircraft**: callsign, airline, destination city (or origin city for flights
   landing at a home airport), route codes, type, altitude, speed, distance, and an arrow
   on the rim pointing at the aircraft. Routes come from [adsbdb](https://www.adsbdb.com/)
-  and can be missing or wrong. Home airports are set in `kLocalAirports` (`config.h`,
-  Paris airports by default).
+  and can be missing or wrong. Home airports are set in `menuconfig` > Plane Radar
+  screens (Paris airports by default).
 
 ## Build and flash
 
-Build-tested with ESP-IDF 5.5.5. Git is required (LovyanGFX is fetched from GitHub).
+Requires ESP-IDF 5.3 or later. Dependencies (LVGL, the GC9A01 driver, mDNS) come from
+the ESP-IDF component registry on the first build.
 
     make build              # release firmware in build/release
     make flash-monitor      # build, flash, open the logs
@@ -86,9 +87,28 @@ same page stays available at `http://plane-radar.local` or the device's IP.
 | TLS without verification (`setInsecure`) | certificate verified (ESP-IDF bundle) |
 | Preferences | `settings` component (NVS) |
 | ESPmDNS | `espressif/mdns` component |
-| `setup()` / `loop()` | `app_main()` |
+| Display library | `esp_lcd` GC9A01 driver and LVGL 9 |
+| `setup()` / `loop()` | `app_main()` starts the components; each runs on its own task or timers, driven by events |
 
 - The web page is simpler than WiFiManager's (no info or update pages).
 - From the local network, if a new Wi-Fi network fails, the previous one is restored.
 - Settings from an installed PlatformIO firmware must be entered again.
 - As in the original, the settings page has no password and the setup access point is open.
+
+## Code layout
+
+Plain C, one ESP-IDF component per concern (`components/`):
+
+| Component | Role |
+|---|---|
+| `settings` | user settings in NVS, `SETTINGS_EVENT` on change |
+| `button` | BOOT button gestures, `BUTTON_EVENT` |
+| `net` | Wi-Fi state machine, `NET_EVENT` |
+| `portal` | settings page and captive DNS |
+| `flights` | aircraft (adsb.fi) and routes (adsbdb), fetch task |
+| `display` | SPI panel and LVGL setup |
+| `ui` | UI task and screens |
+| `lwjson` | vendored JSON stream parser |
+
+Generated sources: `scripts/build_large_airports.py` (runway data, OurAirports) and
+`scripts/build_fonts.py` (Noto Sans Bold, SIL OFL, needs `pip install freetype-py`).
